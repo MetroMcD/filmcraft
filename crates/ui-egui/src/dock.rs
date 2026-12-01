@@ -177,8 +177,8 @@ pub fn display_name(name: &str) -> &str {
     }
 }
 
-pub const WORKSPACES: [&str; 10] =
-    ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Vertical", "Learning", "Review", "All Panels"];
+pub const WORKSPACES: [&str; 11] =
+    ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Vertical", "Learning", "Review", "All Panels", "Easy"];
 
 /// The user's workspaces file, beside `preferences.json` in the data directory.
 pub const WORKSPACES_FILE: &str = "workspaces.json";
@@ -694,6 +694,13 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 bottom_editing(),
             ),
             tabs(&[Program], 0),
+        ),
+        // Easy (FilmCraft Easy): the media, the preview, the selected clip's settings and the
+        // Timeline; everything else is one Window menu click away.
+        "Easy" => vsplit(
+            Ratio(0.55),
+            hsplit(Ratio(0.3), tabs(&[Project, MediaBrowser], 0), hsplit(Ratio(0.68), tabs(&[Program], 0), tabs(&[Properties, EffectControls], 0))),
+            bottom_editing(),
         ),
         "All Panels" => vsplit(
             Ratio(0.5),

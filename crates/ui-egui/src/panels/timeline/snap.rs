@@ -1,7 +1,12 @@
 use filmcraft_project::{Track, Transition};
 
 use super::layout::Layout;
-use super::{ClipId, FilmcraftApp, Grab, Hit, Pos2, SNAP_PX, Sequence, Tick, Value, grab_at, json};
+use super::{ClipId, FilmcraftApp, Grab, Hit, Pos2, Sequence, Tick, Value, grab_at, json};
+
+/// How close, in screen pixels, a dragged edge has to be to snap (Settings ▸ Timeline ▸ Snap distance).
+fn snap_px(app: &FilmcraftApp) -> f32 {
+    app.session.prefs.timeline.snap_threshold as f32
+}
 
 /// Snap `t` to nearby candidates (edits, playhead, markers, in/out). Returns snapped tick.
 pub(in super::super) fn snap(app: &mut FilmcraftApp, seq: &Sequence, layout: &Layout, t: Tick, exclude: &[ClipId]) -> Tick {
@@ -9,7 +14,7 @@ pub(in super::super) fn snap(app: &mut FilmcraftApp, seq: &Sequence, layout: &La
 }
 
 /// Where a dragged playhead lands: [`snap`], but not onto itself, or it would stick where it is
-/// and only move in jumps of `SNAP_PX` (#164).
+/// and only move in jumps of the snap distance (#164).
 pub(super) fn snap_playhead(app: &mut FilmcraftApp, seq: &Sequence, layout: &Layout, t: Tick) -> Tick {
     snap_to(app, seq, layout, t, &[], false)
 }
@@ -24,7 +29,7 @@ fn snap_to(app: &mut FilmcraftApp, seq: &Sequence, layout: &Layout, t: Tick, exc
     }
 }
 
-/// The candidates [`snap_to`] can snap `t` to, within `SNAP_PX` and nearest first (in candidate
+/// The candidates [`snap_to`] can snap `t` to, within the snap distance and nearest first (in candidate
 /// order on a tie, the one it takes): none with snapping off.
 fn targets(app: &FilmcraftApp, seq: &Sequence, layout: &Layout, t: Tick, exclude: &[ClipId], to_playhead: bool) -> Vec<(f32, Tick)> {
     if !app.session.state.snapping {
@@ -47,7 +52,7 @@ fn targets(app: &FilmcraftApp, seq: &Sequence, layout: &Layout, t: Tick, exclude
     cands.extend(seq.mark_in);
     cands.extend(seq.mark_out);
     let x = layout.x_of(t);
-    let mut near: Vec<(f32, Tick)> = cands.into_iter().map(|c| ((layout.x_of(c) - x).abs(), c)).filter(|(d, _)| *d < SNAP_PX).collect();
+    let mut near: Vec<(f32, Tick)> = cands.into_iter().map(|c| ((layout.x_of(c) - x).abs(), c)).filter(|(d, _)| *d < snap_px(app)).collect();
     // stable: ties keep candidate order
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     near
@@ -103,7 +108,7 @@ pub(in super::super) fn snap_caption(app: &mut FilmcraftApp, seq: &Sequence, lay
         .filter(|c| !exclude.contains(&c.id))
         .flat_map(|c| [c.start, c.end()])
         .map(|c| ((layout.x_of(c) - x).abs(), c))
-        .filter(|(d, _)| *d < SNAP_PX)
+        .filter(|(d, _)| *d < snap_px(app))
         .min_by(|a, b| a.0.total_cmp(&b.0));
     // `snap` sets the indicator only when it snaps: that tells a snap onto `t` itself from none
     let prev = app.tl.snap_x.take();

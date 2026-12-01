@@ -19,6 +19,7 @@ pub mod commands;
 pub mod demo;
 pub mod doc_path;
 pub mod easy;
+pub mod easy_analysis;
 pub mod essential_sound;
 pub mod export_tools;
 pub mod graphic_templates;
@@ -602,6 +603,10 @@ pub struct Session {
     /// Speech recogniser for `transcript.generate` (None = the Whisper model named by the command,
     /// feature `whisper`). Hosts and tests install one here.
     pub transcriber: Option<Arc<dyn filmcraft_speech::Transcriber>>,
+    /// Finds the outline of what is under a click, for Easy Mode's Magnetic Mask
+    /// ([`easy_analysis::Segmenter`]). The built-in one grows a region over similar colour; a host
+    /// can install a model-based one.
+    pub segmenter: Arc<dyn easy_analysis::Segmenter>,
     /// The Events panel log: failed commands, job results, auto-save errors, messages.
     pub log: panels::EventLog,
     /// Media Browser navigation (directory, back / forward history, selected files).
@@ -705,6 +710,7 @@ impl Session {
             export_queue: Default::default(),
             stepped: Vec::new(),
             transcriber: None,
+            segmenter: Arc::new(easy_analysis::ColorRegionSegmenter::default()),
             log: Default::default(),
             browser: Default::default(),
             exec_depth: 0,
@@ -897,9 +903,14 @@ impl Session {
             && !matches!(id, "edit.undo" | "edit.redo" | "file.newProject" | "file.openDemoProject" | "file.open" | "file.revert" | "file.recover"))
         .then(|| self.project.clone());
         let outermost = self.exec_depth == 0;
+        let mut first_new_id = u64::MAX;
         if outermost {
             self.command_origin = Some(id.to_string());
             self.state.easy_suppressed = params.get("magnet").and_then(Value::as_bool) == Some(false);
+            first_new_id = self.project.next_id;
+            if spec.journal {
+                self.state.easy_report = Default::default();
+            }
         }
         self.exec_depth += 1;
         // Last-resort guard: a panic in a command (a bug that escaped the never-crash rules)
@@ -911,6 +922,24 @@ impl Session {
         if outermost {
             self.command_origin = None;
             self.state.easy_suppressed = false;
+            if r.is_ok() && self.project.next_id > first_new_id {
+                easy::auto_ken_burns(self, first_new_id);
+            }
+            if r.is_ok() && self.state.easy_report.changed() {
+                // visible feedback for what Easy Mode did on its own
+                let e = self.state.easy_report;
+                let mut parts = Vec::new();
+                if e.closed_gaps > 0 {
+                    parts.push(format!("closed {} gap{}", e.closed_gaps, if e.closed_gaps == 1 { "" } else { "s" }));
+                }
+                if e.followed > 0 {
+                    parts.push(format!("{} clip{} followed", e.followed, if e.followed == 1 { "" } else { "s" }));
+                }
+                if e.stayed > 0 {
+                    parts.push(format!("{} stayed in place", e.stayed));
+                }
+                self.events.push(Event::Toast { message: format!("Easy Mode: {}", parts.join(", ")), error: false });
+            }
         }
         if self.exec_depth == 0 {
             source_monitor::track_history(self);
@@ -1467,6 +1496,8 @@ mod clip_mismatch_tests;
 mod clip_ops_tests;
 #[cfg(test)]
 mod color_tests;
+#[cfg(test)]
+mod easy_tests;
 #[cfg(test)]
 mod essential_sound_tests;
 #[cfg(test)]

@@ -21,6 +21,48 @@ pub fn ruler_steps(frame_px: f64, base: i64) -> (i64, i64) {
     (minor, label_step)
 }
 
+/// The Easy Mode switch: a labelled pill after the toolbar toggles, filled while Easy Mode is on,
+/// so the active mode is always visible in the bar. It switches the editing behaviour and the
+/// layout together: Easy Mode on opens the Easy workspace, off returns to the one before.
+fn easy_mode_pill(app: &mut FilmcraftApp, ui: &mut egui::Ui, at: egui::Pos2, t: &Tokens) {
+    let on = app.session.state.easy_mode;
+    let label = tl!("Easy");
+    let tip = if on { tl!("Easy Mode is on: gapless Main Track, attached clips follow. Click for Classic Mode.") } else { tl!("Classic Mode. Click for Easy Mode.") };
+    let r = Rect::from_min_size(at, vec2(52.0, 28.0));
+    let resp = ui.interact(r, egui::Id::unique("tl-easy-mode"), Sense::click()).on_hover_text(tip);
+    app.auto.add("timeline.toggle.easy", r, tip);
+    let p = ui.painter();
+    if on {
+        p.rect_filled(r, 14.0, t.accent);
+    } else {
+        p.rect_stroke(r, 14.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Inside);
+        if resp.hovered() {
+            p.rect_filled(r, 14.0, t.hover);
+        }
+    }
+    p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::ui(12.0), if on { t.text } else { t.text_dim });
+    if resp.clicked() {
+        toggle_easy_mode(app, !on);
+    }
+}
+
+/// Switch Easy Mode and the layout that goes with it.
+pub(crate) fn toggle_easy_mode(app: &mut FilmcraftApp, on: bool) {
+    if let Err(e) = app.session.execute("sequence.easyMode", json!({"on": on})) {
+        app.ui.status = e.to_string();
+        return;
+    }
+    if on {
+        if app.ui.workspace != "Easy" {
+            app.ui.workspace_before_easy = Some(app.ui.workspace.clone());
+            app.set_workspace("Easy");
+        }
+    } else if app.ui.workspace == "Easy" {
+        let back = app.ui.workspace_before_easy.take().unwrap_or_else(|| "Editing".to_string());
+        app.set_workspace(&back);
+    }
+}
+
 /// Draw editable timecode, the timeline toolbar and ruler. Rejected timecode edits report a status message; toolbar command errors are ignored.
 pub(super) fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, seq: &Sequence, layout: &Layout, t: &Tokens, seq_id: ItemId) {
     let p = ui.painter().clone();
@@ -90,6 +132,7 @@ pub(super) fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, se
         }
         x += 30.0;
     }
+    easy_mode_pill(app, ui, pos2(x + 6.0, y), t);
     // ----- ruler: markers row · labels · ticks · 2 pt render bar
     let clip = p.with_clip_rect(ruler);
     let label_y = ruler.min.y + 24.0;

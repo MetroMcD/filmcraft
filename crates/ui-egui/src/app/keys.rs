@@ -7,10 +7,12 @@ impl FilmcraftApp {
         // A paste image payload belongs to the paste event in this pass only.
         self.pasted_image = None;
         let workspaces = (dock::names(&self.workspaces), self.ui.workspace.clone());
-        if self.bindings_rev != self.session.shortcuts.revision || workspaces != self.menu_workspaces {
+        // Easy Mode changes which command a few chords run (`menus::bindings`)
+        let rev = self.session.shortcuts.revision.wrapping_mul(2).wrapping_add(u64::from(self.session.state.easy_mode));
+        if self.bindings_rev != rev || workspaces != self.menu_workspaces {
             self.menu_workspaces = workspaces;
             self.bindings = menus::bindings(self);
-            self.bindings_rev = self.session.shortcuts.revision;
+            self.bindings_rev = rev;
         }
         // Esc exits cinema mode unconditionally, even when a dialog or text field has focus.
         if self.ui.fullscreen_program && crate::framework::take_window_cancel(ctx) {

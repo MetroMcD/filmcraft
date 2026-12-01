@@ -454,6 +454,9 @@ pub struct UiState {
     pub tool: Tool,
     pub mode: Mode,
     pub workspace: String,
+    /// The workspace in use when Easy Mode was switched on, so switching it off returns there.
+    #[serde(skip)]
+    pub workspace_before_easy: Option<String>,
     /// The panel arrangement in use: craft-ui's frame tree and floating windows.
     pub dock: crate::dock::Layout,
     /// Where each panel closed while floating was ([x, y, width, height]): opening it again
@@ -1021,6 +1024,7 @@ impl Default for UiState {
             tool: Tool::Selection,
             mode: Mode::Edit,
             workspace: "Editing".into(),
+            workspace_before_easy: None,
             closed_floating: vec![],
             dock: crate::dock::workspace("Editing"),
             focused: PanelKind::Timeline,

@@ -1289,8 +1289,24 @@ pub fn bindings(app: &FilmcraftApp) -> Vec<KeyBinding> {
         .map(|(m, _, id, p)| (*m, egui::Key::Plus, id.clone(), p.clone()))
         .collect();
     v.extend(plus);
+    easy_mode_bindings(app, &mut v);
     v.sort_by_key(|(m, ..)| std::cmp::Reverse(specificity(*m)));
     v
+}
+
+/// Easy Mode's chords: Cmd+B splits at the playhead (`easy.split`) instead of making a new bin.
+/// Only the stock New Bin binding gives way; when the user (or the Final Cut preset) put another
+/// command on Cmd+B it keeps it, and Classic Mode leaves the chord alone. New Bin stays in the menu.
+fn easy_mode_bindings(app: &FilmcraftApp, v: &mut Vec<KeyBinding>) {
+    if !app.session.state.easy_mode {
+        return;
+    }
+    let cmd_b = egui::Modifiers { command: true, ..Default::default() };
+    let is_cmd_b = |m: &egui::Modifiers, k: &egui::Key| *k == egui::Key::B && *m == cmd_b;
+    v.retain(|(m, k, id, _)| !(is_cmd_b(m, k) && id == "file.newBin"));
+    if !v.iter().any(|(m, k, ..)| is_cmd_b(m, k)) {
+        v.push((cmd_b, egui::Key::B, "easy.split".to_string(), None));
+    }
 }
 
 /// How many modifiers a chord names: chords naming more are matched first, because a punctuation
