@@ -3705,3 +3705,28 @@
 	Toggle Color Grading Section	Farbgrading-Abschnitt umschalten
 	Color Grading Section	Farbgrading-Abschnitt
 	Read Video Scopes	Videoskope auslesen
+	Easy	Einfach
+	Easy Mode	Einfach-Modus
+	Close All Gaps	Alle Lücken schließen
+	Split at Playhead	Am Abspielkopf schneiden
+	Slow Zoom	Langsamer Zoom
+	Auto Enhance	Automatisch verbessern
+	Remove Silence	Stille entfernen
+	Magnetic Mask	Magnetische Maske
+	Lower Music Under Speech	Musik unter Sprache absenken
+	Match Loudness	Lautstärke angleichen
+	Add Chapter	Kapitel hinzufügen
+	Add Lower Third	Bauchbinde hinzufügen
+	Reframe Picture	Bildausschnitt anpassen
+	Add Dissolve	Überblendung hinzufügen
+	Easy Mode is on: gapless Main Track, attached clips follow. Click for Classic Mode.	Einfach-Modus ist an: lückenlose Hauptspur, angehängte Clips folgen. Klicken für den klassischen Modus.
+	Classic Mode. Click for Easy Mode.	Klassischer Modus. Klicken für den Einfach-Modus.
+	Easy Mode: gapless Main Track, Attached Clips follow their Anchor Clip	Einfach-Modus: lückenlose Hauptspur, angehängte Clips folgen ihrem Ankerclip
+	Skimming: show the frame under the mouse while it moves over the Timeline	Skimming: das Bild unter der Maus in der Vorschau zeigen, wenn sie über die Timeline fährt
+	Add a cross dissolve at every new cut on the Main Track	An jedem neuen Schnitt der Hauptspur eine Überblendung einfügen
+	Add a slow zoom to still images placed on the Timeline	Standbildern auf der Timeline einen langsamen Zoom geben
+	Snap distance	Einrastabstand
+	Select a clip first, then click its subject in the Program monitor	Zuerst einen Clip auswählen, dann sein Motiv im Programmmonitor anklicken
+	Magnetic Mask: click the subject in the Program monitor (Esc cancels)	Magnetische Maske: das Motiv im Programmmonitor anklicken (Esc bricht ab)
+	Magnetic Mask: the selected clip is not under the playhead	Magnetische Maske: der ausgewählte Clip liegt nicht unter dem Abspielkopf
+	Magnetic Mask added; it follows the subject as it is tracked	Magnetische Maske hinzugefügt; sie folgt dem Motiv, sobald das Tracking fertig ist

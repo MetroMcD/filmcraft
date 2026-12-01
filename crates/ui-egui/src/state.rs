@@ -513,6 +513,10 @@ pub struct UiState {
     /// monitor (Esc or a click elsewhere disarms it). Never saved.
     #[serde(skip)]
     pub eyedropper: Option<Eyedropper>,
+    /// Easy ▸ Magnetic Mask is waiting for a click on the subject in the Program monitor (Esc
+    /// or the click ends it). Never saved.
+    #[serde(skip)]
+    pub cutout_armed: bool,
     /// Effect Controls: the selected keyframes, highlighted in the keyframe lane (a click selects one).
     #[serde(default)]
     pub keyframe_selection: Vec<KeyframeRef>,
@@ -1046,6 +1050,7 @@ impl Default for UiState {
             status: String::new(),
             failed_link: None,
             eyedropper: None,
+            cutout_armed: false,
             keyframe_selection: Vec::new(),
             essential_sound_tab: "Edit".into(),
             tts: Default::default(),

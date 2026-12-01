@@ -27,7 +27,8 @@ pub fn ruler_steps(frame_px: f64, base: i64) -> (i64, i64) {
 fn easy_mode_pill(app: &mut FilmcraftApp, ui: &mut egui::Ui, at: egui::Pos2, t: &Tokens) {
     let on = app.session.state.easy_mode;
     let label = tl!("Easy");
-    let tip = if on { tl!("Easy Mode is on: gapless Main Track, attached clips follow. Click for Classic Mode.") } else { tl!("Classic Mode. Click for Easy Mode.") };
+    let tip =
+        if on { tl!("Easy Mode is on: gapless Main Track, attached clips follow. Click for Classic Mode.") } else { tl!("Classic Mode. Click for Easy Mode.") };
     let r = Rect::from_min_size(at, vec2(52.0, 28.0));
     let resp = ui.interact(r, egui::Id::unique("tl-easy-mode"), Sense::click()).on_hover_text(tip);
     app.auto.add("timeline.toggle.easy", r, tip);

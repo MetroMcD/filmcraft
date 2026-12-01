@@ -40,11 +40,8 @@ fn fx(easy: bool) -> Fx {
 fn overlay(f: &mut Fx, offset: i64) -> ClipId {
     let rate = f.s.sequence_rate();
     let item = f.s.project.items.values().find(|i| i.has_video() && i.as_media().is_some()).map(|i| i.id).unwrap();
-    f.s.execute(
-        "timeline.place",
-        json!({"item": item.0, "frame": 96 + offset, "track": "V2", "audio": false, "sourceIn": 0, "duration": rate.tick_of(12).0}),
-    )
-    .unwrap();
+    f.s.execute("timeline.place", json!({"item": item.0, "frame": 96 + offset, "track": "V2", "audio": false, "sourceIn": 0, "duration": rate.tick_of(12).0}))
+        .unwrap();
     f.s.active_sequence().unwrap().video_tracks[1].items[0].id
 }
 
@@ -74,7 +71,7 @@ fn an_attached_clip_follows_its_anchor_and_keeps_its_offset() {
     f.s.execute("edit.clear", json!({})).unwrap();
     assert_eq!(frame(&f.s, f.pictures[2]), 48);
     assert_eq!(frame(&f.s, o), 52, "4 frames into its anchor, as before");
-    assert_eq!(f.s.state.easy_report.followed >= 1, true);
+    assert!(f.s.state.easy_report.followed >= 1);
 }
 
 #[test]
@@ -368,4 +365,35 @@ mod tools {
         assert_eq!(s.history.undo.len(), steps);
         assert!(s.execute("easy.cutout", json!({"clip": v.0, "x": 0.5})).is_err(), "needs both coordinates");
     }
+}
+
+#[test]
+fn auto_transitions_put_a_dissolve_on_a_new_cut_between_shots_and_not_on_a_split() {
+    let mut s = Session::default();
+    s.execute("file.openDemoProject", json!({})).unwrap();
+    s.execute("file.newSequence", json!({"name": "Cuts", "video": 1, "audio": 1})).unwrap();
+    s.execute("sequence.easyMode", json!({"on": true})).unwrap();
+    s.execute("prefs.set", json!({"key": "timeline.easyAutoTransitions", "value": true})).unwrap();
+    let rate = s.sequence_rate();
+    let items: Vec<_> = s.project.items.values().filter(|i| i.has_video() && i.as_media().is_some()).map(|i| i.id).take(2).collect();
+    let place = |s: &mut Session, item: filmcraft_project::ItemId, f: i64| {
+        s.execute("timeline.place", json!({"item": item.0, "frame": f, "sourceIn": rate.tick_of(24).0, "duration": rate.tick_of(48).0, "audio": false}))
+            .unwrap();
+    };
+    place(&mut s, items[0], 0);
+    assert!(s.active_sequence().unwrap().video_tracks[0].transitions.is_empty(), "no cut yet");
+    let steps = s.history.undo.len();
+    place(&mut s, items[1], 48);
+    assert_eq!(s.active_sequence().unwrap().video_tracks[0].transitions.len(), 1, "a new shot next to another gets a dissolve");
+    assert_eq!(s.history.undo.len(), steps + 1, "placing and the dissolve are one undo step");
+    // a split is not a new shot
+    s.execute("easy.split", json!({"time": rate.tick_of(24).0})).unwrap();
+    assert_eq!(s.active_sequence().unwrap().video_tracks[0].transitions.len(), 1);
+    s.undo();
+    s.undo();
+    assert!(s.active_sequence().unwrap().video_tracks[0].transitions.is_empty());
+    // off by default for the next session: the setting
+    s.execute("prefs.set", json!({"key": "timeline.easyAutoTransitions", "value": false})).unwrap();
+    place(&mut s, items[1], 48);
+    assert!(s.active_sequence().unwrap().video_tracks[0].transitions.is_empty());
 }

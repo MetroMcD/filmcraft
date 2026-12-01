@@ -442,6 +442,24 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
     if let Some(r) = crate::panels::workspaces::route(app, id, &params) {
         return r;
     }
+    // Easy Mode: the switch also changes the layout; Magnetic Mask is armed here and takes the
+    // next click in the Program monitor (`easy.cutout` with `x` and `y` is the engine command)
+    match id {
+        "sequence.easyMode" => {
+            let on = params.get("on").and_then(Value::as_bool).unwrap_or(!app.session.state.easy_mode);
+            crate::panels::timeline::toggle_easy_mode(app, on);
+            return Ok(json!({"easyMode": app.session.state.easy_mode}));
+        }
+        "easy.cutout" if params.get("x").is_none() => {
+            if app.session.state.selection.is_empty() {
+                return Err(tl!("Select a clip first, then click its subject in the Program monitor").to_string());
+            }
+            app.ui.cutout_armed = true;
+            app.ui.status = tl!("Magnetic Mask: click the subject in the Program monitor (Esc cancels)").to_string();
+            return Ok(Value::Null);
+        }
+        _ => {}
+    }
     if let Some(t) = id.strip_prefix("tool.") {
         let tool = Tool::from_name(t).ok_or_else(|| format!("unknown tool `{t}`"))?;
         app.ui.tool = tool;
@@ -1081,7 +1099,7 @@ pub struct MenuItem {
     pub checked: Option<bool>,
 }
 
-pub const MENUS: [&str; 9] = ["File", "Edit", "Clip", "Sequence", "Markers", "Graphics", "View", "Window", "Help"];
+pub const MENUS: [&str; 10] = ["File", "Edit", "Clip", "Sequence", "Easy", "Markers", "Graphics", "View", "Window", "Help"];
 
 /// Labels only the native macOS app menu shows, with no command in the menu tree behind them: the
 /// Settings submenu and the predefined Hide, Hide Others and Quit items. They are translated through
@@ -1294,9 +1312,26 @@ pub fn bindings(app: &FilmcraftApp) -> Vec<KeyBinding> {
     v
 }
 
-/// Easy Mode's chords: Cmd+B splits at the playhead (`easy.split`) instead of making a new bin.
-/// Only the stock New Bin binding gives way; when the user (or the Final Cut preset) put another
-/// command on Cmd+B it keeps it, and Classic Mode leaves the chord alone. New Bin stays in the menu.
+/// The keys Easy Mode adds, as (chord, command). They are bound only while Easy Mode is on and
+/// only where nothing else is bound to the chord, so a key the user (or a preset) chose keeps its
+/// command, and Classic Mode is upstream's. Cmd+B is special: it is New Bin by default, and Easy
+/// Mode takes it for Split at Playhead ([`easy_mode_bindings`]).
+pub const EASY_KEYS: [(&str, &str); 9] = [
+    ("Cmd+Shift+Alt+G", "easy.closeGaps"),
+    ("Cmd+Shift+Alt+Z", "easy.kenBurns"),
+    ("Cmd+Shift+Alt+E", "easy.autoEnhance"),
+    ("Cmd+Shift+Alt+S", "easy.removeSilence"),
+    ("Cmd+Shift+Alt+D", "easy.duckMusic"),
+    ("Cmd+Shift+Alt+L", "easy.matchLoudness"),
+    ("Cmd+Shift+Alt+C", "easy.addChapter"),
+    ("Cmd+Shift+Alt+T", "easy.lowerThird"),
+    ("Cmd+Shift+Alt+X", "easy.dissolve"),
+];
+
+/// Easy Mode's chords: Cmd+B splits at the playhead (`easy.split`) instead of making a new bin,
+/// and [`EASY_KEYS`] where free. Only the stock New Bin binding gives way; when the user (or the
+/// Final Cut preset) put another command on Cmd+B it keeps it. Classic Mode leaves every chord
+/// alone. New Bin stays in the menu.
 fn easy_mode_bindings(app: &FilmcraftApp, v: &mut Vec<KeyBinding>) {
     if !app.session.state.easy_mode {
         return;
@@ -1306,6 +1341,12 @@ fn easy_mode_bindings(app: &FilmcraftApp, v: &mut Vec<KeyBinding>) {
     v.retain(|(m, k, id, _)| !(is_cmd_b(m, k) && id == "file.newBin"));
     if !v.iter().any(|(m, k, ..)| is_cmd_b(m, k)) {
         v.push((cmd_b, egui::Key::B, "easy.split".to_string(), None));
+    }
+    for (chord, command) in EASY_KEYS {
+        let Some((m, k)) = parse_shortcut(chord) else { continue };
+        if !v.iter().any(|(m2, k2, ..)| *m2 == m && *k2 == k) {
+            v.push((m, k, command.to_string(), None));
+        }
     }
 }
 

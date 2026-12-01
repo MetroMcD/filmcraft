@@ -8,13 +8,19 @@
 //!
 //! | Id | Menu | Default key |
 //! |---|---|---|
-//! | `sequence.easyMode` | Sequence ▸ Easy Mode | |
-//! | `easy.closeGaps` | Sequence ▸ Close All Gaps | |
-//! | `easy.split` | Sequence ▸ Split at Playhead | Cmd+B in Easy Mode |
-//! | `easy.kenBurns` | Clip ▸ Slow Zoom | |
-//! | `easy.autoEnhance` | Clip ▸ Auto Enhance | |
-//! | `easy.removeSilence` | Clip ▸ Remove Silence | |
-//! | `easy.cutout` | Clip ▸ Magnetic Mask | |
+//! Every command is in the Easy menu. Their keys are not default shortcuts: they are bound only
+//! while Easy Mode is on (`menus::EASY_KEYS` in the UI), so Classic Mode keeps upstream's keys.
+//!
+//! | Id | Does |
+//! |---|---|
+//! | `sequence.easyMode` | switch Easy Mode on or off |
+//! | `easy.closeGaps` | close every gap on the Main Track |
+//! | `easy.split` | split at the playhead |
+//! | `easy.kenBurns` | slow zoom on the selected clips |
+//! | `easy.autoEnhance` | brightness, contrast and colour balance from the picture |
+//! | `easy.removeSilence` | cut the pauses out of speech |
+//! | `easy.cutout` | outline the subject under a click as a tracked mask |
+//! | `easy.duckMusic`, `easy.matchLoudness`, `easy.addChapter`, `easy.lowerThird`, `easy.reframe`, `easy.dissolve` | existing tools under plain names |
 
 use std::sync::Arc;
 
@@ -32,11 +38,20 @@ use crate::{EngineError, Result, Session};
 type Enabled = fn(&Session) -> std::result::Result<(), String>;
 type Run = fn(&mut Session, &Value) -> Result<Value>;
 
-fn spec(id: &'static str, label: &'static str, menu: &'static [&'static str], shortcut: Option<&'static str>, params: &'static str, enabled: Enabled, run: Run) -> CommandSpec {
+fn spec(
+    id: &'static str,
+    label: &'static str,
+    menu: &'static [&'static str],
+    shortcut: Option<&'static str>,
+    params: &'static str,
+    enabled: Enabled,
+    run: Run,
+) -> CommandSpec {
     CommandSpec { id, label, menu, shortcut, params, enabled, run, journal: true, named: NamedKeys::NONE }
 }
 
-/// Insert this module's commands into the registry, after Linked Selection in the Sequence menu.
+/// Insert this module's commands into the registry, after Linked Selection (the Easy menu's
+/// own order is the order here).
 pub(crate) fn splice(v: &mut Vec<CommandSpec>) {
     let at = v.iter().position(|c| c.id == "sequence.linkedSelection").map(|i| i + 1).unwrap_or(v.len());
     for (k, c) in commands().into_iter().enumerate() {
@@ -61,7 +76,7 @@ fn has_selection(s: &Session) -> std::result::Result<(), String> {
 
 fn commands() -> Vec<CommandSpec> {
     vec![
-        spec("sequence.easyMode", "Easy Mode", &["Sequence"], None, r#"{"on":bool?}"#, always, |s, p| {
+        spec("sequence.easyMode", "Easy Mode", &["Easy"], None, r#"{"on":bool?}"#, always, |s, p| {
             // the preference is the source of truth: it persists, and `set_prefs` mirrors it into
             // the session state
             let on = bool_p(p, "on").unwrap_or(!s.prefs.timeline.easy_mode);
@@ -72,35 +87,27 @@ fn commands() -> Vec<CommandSpec> {
             s.state.easy_mode = on;
             Ok(json!({"easyMode": s.state.easy_mode}))
         }),
-        spec("easy.closeGaps", "Close All Gaps", &["Sequence"], None, "{}", has_main_gaps, |s, _| {
+        spec("easy.closeGaps", "Close All Gaps", &["Easy"], None, "{}", has_main_gaps, |s, _| {
             let r = s.edit_sequence("Close All Gaps", |q, _, _| edit::easy::close_all_main_gaps(q).ok_or(other("the Main Track has no gaps")))?;
             // Easy Mode's own pass after the edit found nothing left to do and reset the report
             s.state.easy_report = r;
             Ok(json!({"closedGaps": r.closed_gaps, "followed": r.followed, "stayed": r.stayed}))
         }),
-        spec("easy.split", "Split at Playhead", &["Sequence"], None, r#"{"time":ticks?}"#, has_seq, |s, p| s.execute("sequence.addEdit", p.clone())),
-        spec(
-            "easy.kenBurns",
-            "Slow Zoom",
-            &["Clip"],
-            None,
-            r#"{"clips":[id]?,"zoom":percent?=115,"direction":"in"|"out"?}"#,
-            has_selection,
-            |s, p| {
-                let clips = clips_p(s, p);
-                let zoom = p.get("zoom").and_then(Value::as_f64).unwrap_or(115.0);
-                if !(100.0..=400.0).contains(&zoom) {
-                    return Err(bad("easy.kenBurns", "`zoom` is a percentage from 100 to 400"));
-                }
-                let out = p.get("direction").and_then(Value::as_str) == Some("out");
-                let n = s.edit_group("Slow Zoom", |s| ken_burns(s, &clips, zoom, out))?;
-                if n == 0 {
-                    return Err(bad("easy.kenBurns", "the clips are too short for a zoom"));
-                }
-                Ok(json!({"clips": n}))
-            },
-        ),
-        spec("easy.autoEnhance", "Auto Enhance", &["Clip"], None, r#"{"clips":[id]?}"#, has_selection, |s, p| {
+        spec("easy.split", "Split at Playhead", &["Easy"], None, r#"{"time":ticks?}"#, has_seq, |s, p| s.execute("sequence.addEdit", p.clone())),
+        spec("easy.kenBurns", "Slow Zoom", &["Easy"], None, r#"{"clips":[id]?,"zoom":percent?=115,"direction":"in"|"out"?}"#, has_selection, |s, p| {
+            let clips = clips_p(s, p);
+            let zoom = p.get("zoom").and_then(Value::as_f64).unwrap_or(115.0);
+            if !(100.0..=400.0).contains(&zoom) {
+                return Err(bad("easy.kenBurns", "`zoom` is a percentage from 100 to 400"));
+            }
+            let out = p.get("direction").and_then(Value::as_str) == Some("out");
+            let n = s.edit_group("Slow Zoom", |s| ken_burns(s, &clips, zoom, out))?;
+            if n == 0 {
+                return Err(bad("easy.kenBurns", "the clips are too short for a zoom"));
+            }
+            Ok(json!({"clips": n}))
+        }),
+        spec("easy.autoEnhance", "Auto Enhance", &["Easy"], None, r#"{"clips":[id]?}"#, has_selection, |s, p| {
             let clips = clips_p(s, p);
             let n = s.edit_group("Auto Enhance", |s| auto_enhance(s, &clips))?;
             Ok(json!({"clips": n}))
@@ -108,7 +115,7 @@ fn commands() -> Vec<CommandSpec> {
         spec(
             "easy.removeSilence",
             "Remove Silence",
-            &["Clip"],
+            &["Easy"],
             None,
             r#"{"clips":[id]?,"thresholdDb":-40?,"minSeconds":0.4?,"keepSeconds":0.1?}"#,
             has_selection,
@@ -127,21 +134,47 @@ fn commands() -> Vec<CommandSpec> {
         spec(
             "easy.cutout",
             "Magnetic Mask",
-            &["Clip"],
+            &["Easy"],
             None,
-            r#"{"clip":id?,"x":0..1,"y":0..1,"time":ticks?,"feather":px?=6,"track":bool?=true}"#,
+            r#"{"clip":id?,"x":0..1,"y":0..1,"in":"picture"|"sequence"?="picture" (what x and y are fractions of: the clip's own picture, or the sequence frame it sits in),"time":ticks?,"feather":px?=6,"track":bool?=true}"#,
             has_selection,
             |s, p| {
-                let x = p.get("x").and_then(Value::as_f64).ok_or_else(|| bad("easy.cutout", "need `x`, where in the picture to click (0 = left, 1 = right)"))?;
-                let y = p.get("y").and_then(Value::as_f64).ok_or_else(|| bad("easy.cutout", "need `y`, where in the picture to click (0 = top, 1 = bottom)"))?;
-                let clip = crate::commands::clip_p(p, "clip").or_else(|| s.state.selection.first().copied()).ok_or_else(|| bad("easy.cutout", "select a clip first"))?;
+                let x =
+                    p.get("x").and_then(Value::as_f64).ok_or_else(|| bad("easy.cutout", "need `x`, where in the picture to click (0 = left, 1 = right)"))?;
+                let y =
+                    p.get("y").and_then(Value::as_f64).ok_or_else(|| bad("easy.cutout", "need `y`, where in the picture to click (0 = top, 1 = bottom)"))?;
+                let clip = crate::commands::clip_p(p, "clip")
+                    .or_else(|| s.state.selection.first().copied())
+                    .ok_or_else(|| bad("easy.cutout", "select a clip first"))?;
                 let feather = p.get("feather").and_then(Value::as_f64).unwrap_or(6.0).clamp(0.0, 200.0);
                 let time = p.get("time").and_then(Value::as_i64).map(Tick);
                 let track = bool_p(p, "track").unwrap_or(true);
-                let r = s.edit_group("Magnetic Mask", |s| cutout(s, clip, (x, y), time, feather, track))?;
+                let in_sequence = p.get("in").and_then(Value::as_str) == Some("sequence");
+                let r = s.edit_group("Magnetic Mask", |s| cutout(s, clip, (x, y), in_sequence, time, feather, track))?;
                 Ok(r)
             },
         ),
+        // the tools that were already there, under plain names
+        spec("easy.duckMusic", "Lower Music Under Speech", &["Easy"], None, r#"{"clips":[id]?}"#, has_seq, |s, p| {
+            s.execute("essentialSound.generateDucking", p.clone())
+        }),
+        spec("easy.matchLoudness", "Match Loudness", &["Easy"], None, r#"{"clips":[id]?,"target":lufs?}"#, has_seq, |s, p| {
+            s.execute("essentialSound.autoMatch", p.clone())
+        }),
+        spec("easy.addChapter", "Add Chapter", &["Easy"], None, r#"{"time":ticks?,"name":str?}"#, has_seq, |s, p| s.execute("markers.addChapter", p.clone())),
+        spec("easy.lowerThird", "Add Lower Third", &["Easy"], None, r#"{"template":str?="lower-third-slab"}"#, has_seq, |s, p| {
+            let mut q = p.clone();
+            if q.get("template").is_none() {
+                q["template"] = json!("lower-third-slab");
+            }
+            s.execute("graphics.template.apply", q)
+        }),
+        spec("easy.reframe", "Reframe Picture", &["Easy"], None, r#"{"clips":[id]?}"#, has_selection, |s, p| {
+            s.execute("effects.apply", json!({"clips": clips_p(s, p).iter().map(|c| c.0).collect::<Vec<_>>(), "effect": "auto_reframe"}))
+        }),
+        spec("easy.dissolve", "Add Dissolve", &["Easy"], None, r#"{"clips":[id]?}"#, has_seq, |s, p| {
+            s.execute("sequence.applyDefaultTransitionsToSelection", p.clone())
+        }),
     ]
 }
 
@@ -175,9 +208,7 @@ pub(crate) fn auto_ken_burns(s: &mut Session, first_new_id: u64) {
     if !(s.state.easy_mode && s.prefs.timeline.easy_ken_burns) {
         return;
     }
-    let is_still = |s: &Session, item| {
-        s.project.item(item).and_then(|i| i.as_media()).is_some_and(|m| m.info.kind == filmcraft_media::MediaKind::Still)
-    };
+    let is_still = |s: &Session, item| s.project.item(item).and_then(|i| i.as_media()).is_some_and(|m| m.info.kind == filmcraft_media::MediaKind::Still);
     let new: Vec<ClipId> = s
         .active_sequence()
         .map(|q| {
@@ -207,6 +238,55 @@ pub(crate) fn auto_ken_burns(s: &mut Session, first_new_id: u64) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Automatic transitions
+// ---------------------------------------------------------------------------------------------
+
+/// The cuts of the Main Track: pairs of clips that meet.
+pub(crate) fn main_cuts(s: &Session) -> std::collections::HashSet<(ClipId, ClipId)> {
+    let Some(main) = s.active_sequence().and_then(|q| q.video_tracks.first()) else { return Default::default() };
+    main.items.windows(2).filter(|w| w[0].end() == w[1].start).map(|w| (w[0].id, w[1].id)).collect()
+}
+
+/// Whether Easy Mode adds a transition at every new cut of the Main Track (the setting is on).
+pub(crate) fn wants_auto_transitions(s: &Session) -> bool {
+    s.state.easy_mode && s.prefs.timeline.easy_auto_transitions
+}
+
+/// After a command: put the default video transition at the cuts of the Main Track that did not
+/// exist before it, folded into the command's own undo step. A cut inside one continuous piece of
+/// media (a split) is not a new shot and gets none.
+pub(crate) fn auto_transitions(s: &mut Session, before: &std::collections::HashSet<(ClipId, ClipId)>) {
+    let Some(main) = s.active_sequence().and_then(|q| q.video_tracks.first()) else { return };
+    let mut at: Vec<ClipId> = Vec::new();
+    for w in main.items.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        let continuous = a.item == b.item && a.source_in + a.duration == b.source_in;
+        let has = main.transitions.iter().any(|t| t.to == Some(b.id) || t.from == Some(a.id));
+        if a.end() == b.start && !before.contains(&(a.id, b.id)) && !continuous && !has {
+            at.push(b.id);
+        }
+    }
+    if at.is_empty() {
+        return;
+    }
+    let steps = s.history.undo.len();
+    s.exec_depth += 1;
+    let mut failed = None;
+    for c in at {
+        if let Err(e) = s.execute("sequence.applyVideoTransition", json!({"clip": c.0, "edge": "in"})) {
+            failed = Some(e);
+            break;
+        }
+    }
+    s.exec_depth -= 1;
+    s.history.undo.truncate(steps);
+    s.history.merge_key = None;
+    if let Some(e) = failed {
+        s.log.push(crate::panels::Level::Warning, "sequence.applyVideoTransition", format!("automatic transition: {e}"));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Auto Enhance
 // ---------------------------------------------------------------------------------------------
 
@@ -217,7 +297,8 @@ fn clip_picture(s: &Session, clip: ClipId, at: Option<Tick>) -> Result<(Arc<Vide
     let last = (it.end() - Tick(1)).max(it.start);
     let t = at.unwrap_or(Tick(it.start.0 + it.duration.0 / 2)).clamp(it.start, last);
     let src = s.media.source_for(&s.project, it.item, &*s.services).ok_or_else(|| other(format!("the media of clip {} is not available", clip.0)))?;
-    let frame = src.video_frame(FrameRequest { time: it.source_time_at(t), scale: 0.5 }).map_err(|e| other(format!("reading the picture of clip {}: {e}", clip.0)))?;
+    let frame =
+        src.video_frame(FrameRequest { time: it.source_time_at(t), scale: 0.5 }).map_err(|e| other(format!("reading the picture of clip {}: {e}", clip.0)))?;
     let size = s.project.source_size(it.item).unwrap_or((frame.width, frame.height));
     Ok((frame, size))
 }
@@ -284,7 +365,8 @@ fn remove_silence(s: &mut Session, clips: &[ClipId], db: f64, min: f64, keep: f6
         let chunk = SILENCE_RATE as usize * 30;
         while mono.len() < frames {
             let want = chunk.min(frames - mono.len());
-            let buf = src.audio_stream(audio.audio_stream, first + mono.len() as i64, want, SILENCE_RATE).map_err(|e| other(format!("reading the sound: {e}")))?;
+            let buf =
+                src.audio_stream(audio.audio_stream, first + mono.len() as i64, want, SILENCE_RATE).map_err(|e| other(format!("reading the sound: {e}")))?;
             let got = buf.frames();
             if got == 0 {
                 break;
@@ -355,18 +437,24 @@ fn tracks_of_clip_and_partners(s: &Session, audio: &filmcraft_project::TrackItem
 
 /// Click on a subject: outline it, add the outline as an opacity mask of the clip and, unless
 /// `track` is off, follow it through the clip. The caller makes it one undo step.
-fn cutout(s: &mut Session, clip: ClipId, at: (f64, f64), time: Option<Tick>, feather: f64, track: bool) -> Result<Value> {
+fn cutout(s: &mut Session, clip: ClipId, at: (f64, f64), in_sequence: bool, time: Option<Tick>, feather: f64, track: bool) -> Result<Value> {
     let (frame, source) = clip_picture(s, clip, time)?;
+    let (fw, fh) = s.active_sequence().map(|q| (q.settings.width as f64, q.settings.height as f64)).ok_or(EngineError::NoSequence)?;
+    let (sw, sh) = (source.0.max(1) as f64, source.1.max(1) as f64);
+    // the picture sits fitted and centred in the sequence frame (a clip with its Motion left alone)
+    let fit = (fw / sw).min(fh / sh);
+    let (ox, oy) = ((fw - sw * fit) / 2.0, (fh - sh * fit) / 2.0);
+    // a click in the sequence frame, as a fraction of the clip's own picture
+    let at = if in_sequence { ((at.0 * fw - ox) / (sw * fit), (at.1 * fh - oy) / (sh * fit)) } else { at };
+    if !(0.0..=1.0).contains(&at.0) || !(0.0..=1.0).contains(&at.1) {
+        return Err(other("that spot is outside the clip's picture"));
+    }
     let segmenter = s.segmenter.clone();
     let outline = segmenter
         .segment(&frame, at)
         .ok_or_else(|| other("nothing stands out at that spot: click on the subject, or on something that differs in colour from what is around it"))?;
     // the outline is in pixels of the frame that was read; masks of the Opacity effect are in the
-    // sequence frame, where the picture sits fitted and centred (a clip with its Motion left alone)
-    let (fw, fh) = s.active_sequence().map(|q| (q.settings.width as f64, q.settings.height as f64)).ok_or(EngineError::NoSequence)?;
-    let (sw, sh) = (source.0.max(1) as f64, source.1.max(1) as f64);
-    let fit = (fw / sw).min(fh / sh);
-    let (ox, oy) = ((fw - sw * fit) / 2.0, (fh - sh * fit) / 2.0);
+    // sequence frame, where the picture sits as worked out above
     let to_seq = |p: &[f64; 2]| json!([ox + p[0] / frame.width.max(1) as f64 * sw * fit, oy + p[1] / frame.height.max(1) as f64 * sh * fit]);
     let path: Vec<Value> = outline.iter().map(to_seq).collect();
     let added = s.execute("masks.add", json!({"clip": clip.0, "effect": "opacity", "shape": "bezier", "path": path}))?;

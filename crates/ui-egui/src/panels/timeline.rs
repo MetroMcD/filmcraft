@@ -34,6 +34,7 @@ mod interact;
 mod layout;
 mod menus;
 mod ruler;
+pub(crate) use ruler::toggle_easy_mode;
 mod scrollbars;
 mod snap;
 mod waveforms;
@@ -98,6 +99,9 @@ pub struct TlState {
     pub layout: Option<Layout>,
     /// Snap indicator x (screen) this frame.
     snap_x: Option<f32>,
+    /// Skimming (Easy Mode): the time under the mouse while it moves over the Timeline. The
+    /// Program monitor shows this frame instead of the playhead's.
+    pub skim: Option<Tick>,
     pub peaks: Arc<Mutex<HashMap<PeakKey, Arc<Vec<(f32, f32)>>>>>,
     peaks_pending: Arc<Mutex<Vec<PeakKey>>>,
     /// Nested sequences have waveforms too, of their mix. Unlike media a sequence changes: this is
@@ -439,6 +443,22 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         // the line would move in uneven pixel steps and part from its head
         painter.add(egui::Shape::line(vec![pos2(px, tip), pos2(px, content.max.y)], Stroke::new(1.0, t.playhead)));
     }
+    // skimming: the Program monitor follows the mouse over the Timeline (Easy Mode)
+    app.tl.skim = None;
+    let skimming = app.session.state.easy_mode
+        && app.session.prefs.timeline.skimming
+        && !app.playback.playing
+        && app.tl.drag.is_none()
+        && app.tl.pressed.is_none()
+        && app.dialog.is_none();
+    if skimming && let Some(pos) = ui.input(|i| i.pointer.hover_pos()).filter(|p| content.contains(*p) && ui.rect_contains_pointer(content)) {
+        let at = seq.settings.frame_rate.snap(layout.tick_at(pos.x).clamp(Tick::ZERO, seq.duration()));
+        if at != app.session.playhead() {
+            let sx = layout.x_of(at);
+            painter.line_segment([pos2(sx, ruler.max.y), pos2(sx, content.max.y)], Stroke::new(1.0, t.text_dim));
+        }
+        app.tl.skim = Some(at);
+    }
     // snap indicator
     if let Some(sx) = app.tl.snap_x.take() {
         painter.line_segment([pos2(sx, ruler.max.y), pos2(sx, content.max.y)], Stroke::new(1.0, Color32::from_rgb(250, 250, 250)));
@@ -650,6 +670,19 @@ fn draw_clips(
             let x1 = layout.x_of(start + dur);
             let body = Rect::from_min_max(pos2(x0, r.rect.min.y + 1.0), pos2(x1.max(x0 + 1.0), r.rect.max.y - 1.0));
             draw_clip(app, ctx, &p, body, it, r.kind, selection.contains(&it.id), &t, rate);
+            // Easy Mode: a filled dot on a clip that follows a Main Track clip (an Attached Clip),
+            // a hollow one on a video clip that follows nothing (a Free Clip)
+            if app.session.state.easy_mode && r.kind == TrackKind::Video && seq.video_tracks.first().is_some_and(|m| m.id != r.track) {
+                let main = &seq.video_tracks[0].items;
+                let i = main.partition_point(|a| a.start <= it.start);
+                let attached = i > 0 && main[i - 1].end() > it.start;
+                let c = pos2(body.min.x + 8.0, body.min.y + 8.0);
+                if attached {
+                    p.circle_filled(c, 3.0, t.text);
+                } else {
+                    p.circle_stroke(c, 3.0, Stroke::new(1.0, t.text));
+                }
+            }
             if volume_line {
                 super::timeline_volume::paint(&p, body, it);
             }

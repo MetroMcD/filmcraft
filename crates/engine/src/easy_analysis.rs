@@ -139,7 +139,8 @@ pub fn silent_ranges(channels: &[Vec<f32>], rate: u32, threshold_db: f64, min_se
     let mut pos = 0;
     while pos < frames {
         let end = (pos + win).min(frames);
-        let power = channels.iter().map(|c| c[pos..end].iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>() / (end - pos) as f64).sum::<f64>() / channels.len() as f64;
+        let power = channels.iter().map(|c| c[pos..end].iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>() / (end - pos) as f64).sum::<f64>()
+            / channels.len() as f64;
         if power < limit {
             run.get_or_insert(pos);
         } else if let Some(start) = run.take() {
@@ -270,14 +271,10 @@ fn outline(inside: &[bool], gw: usize, gh: usize) -> Option<Vec<[f64; 2]>> {
     for start in starts {
         let mut loop_pts = Vec::new();
         let mut at = start;
-        loop {
-            let Some(next) = from.get_mut(&at).and_then(|v| v.pop()) else { break };
+        while let Some(next) = from.get_mut(&at).and_then(|v| v.pop()) {
             loop_pts.push(at);
             at = next;
-            if at == start {
-                break;
-            }
-            if loop_pts.len() > gw * gh * 4 {
+            if at == start || loop_pts.len() > gw * gh * 4 {
                 break;
             }
         }

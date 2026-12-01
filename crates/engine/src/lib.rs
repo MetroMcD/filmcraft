@@ -904,10 +904,14 @@ impl Session {
         .then(|| self.project.clone());
         let outermost = self.exec_depth == 0;
         let mut first_new_id = u64::MAX;
+        let mut cuts_before = None;
         if outermost {
             self.command_origin = Some(id.to_string());
             self.state.easy_suppressed = params.get("magnet").and_then(Value::as_bool) == Some(false);
             first_new_id = self.project.next_id;
+            if spec.journal && easy::wants_auto_transitions(self) {
+                cuts_before = Some(easy::main_cuts(self));
+            }
             if spec.journal {
                 self.state.easy_report = Default::default();
             }
@@ -924,6 +928,12 @@ impl Session {
             self.state.easy_suppressed = false;
             if r.is_ok() && self.project.next_id > first_new_id {
                 easy::auto_ken_burns(self, first_new_id);
+            }
+            if r.is_ok()
+                && let Some(before) = &cuts_before
+                && !matches!(id, "edit.undo" | "edit.redo")
+            {
+                easy::auto_transitions(self, before);
             }
             if r.is_ok() && self.state.easy_report.changed() {
                 // visible feedback for what Easy Mode did on its own

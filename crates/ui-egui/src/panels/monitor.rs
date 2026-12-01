@@ -252,7 +252,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
                 Target::Sequence(seq_id),
                 (q.settings.width, q.settings.height),
                 q.settings.frame_rate,
-                app.session.playhead(),
+                shown_time(app),
                 q.duration(),
                 q.settings.drop_frame,
                 q.mark_in,
@@ -406,9 +406,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
     if which == Which::Program && show_picture {
         // an armed eyedropper owns clicks on the picture: the overlays would sit on top and take
         // them (the selected clip's transform handles cover it, #1023)
-        if app.ui.eyedropper.is_some() {
-            eyedropper(app, ui, &pic_resp, pic, target, rate, time);
-        } else {
+        if !armed_tool(app, ui, &pic_resp, pic, target, rate, time) {
             crate::panels::graphics::monitor_overlay(app, ui, pic, frame_size);
             crate::panels::masks::monitor_overlay(app, ui, pic, frame_size);
             crate::panels::motion_path::monitor_overlay(app, ui, pic, frame_size);
@@ -693,6 +691,70 @@ struct EyedropperPick {
 
 /// Output scale of the frame an eyedropper samples (half size is plenty and quick to render).
 const EYEDROPPER_SCALE: f32 = 0.5;
+
+/// The time the Program monitor shows: the playhead, or while skimming (Easy Mode) the frame under
+/// the mouse as it moves over the Timeline.
+fn shown_time(app: &FilmcraftApp) -> Tick {
+    app.tl.skim.unwrap_or_else(|| app.session.playhead())
+}
+
+/// A tool that is armed owns the clicks on the Program picture: the eyedropper and Easy ▸ Magnetic
+/// Mask. True when one did, so the overlays that would sit on top of the picture stay out of the way.
+fn armed_tool(
+    app: &mut FilmcraftApp,
+    ui: &mut egui::Ui,
+    resp: &egui::Response,
+    pic: Rect,
+    target: Target,
+    rate: filmcraft_time::FrameRate,
+    time: Tick,
+) -> bool {
+    if app.ui.eyedropper.is_some() {
+        eyedropper(app, ui, resp, pic, target, rate, time);
+        true
+    } else if app.ui.cutout_armed {
+        cutout_click(app, ui, resp, pic, time);
+        true
+    } else {
+        false
+    }
+}
+
+/// Easy ▸ Magnetic Mask: while it is armed the Program picture takes a crosshair, and a click on a
+/// subject outlines it as a tracked mask of the selected clip (`easy.cutout`). Esc disarms.
+fn cutout_click(app: &mut FilmcraftApp, ui: &mut egui::Ui, resp: &egui::Response, pic: Rect, time: Tick) {
+    let ctx = ui.ctx().clone();
+    if crate::framework::escape_pressed(&ctx) {
+        app.ui.cutout_armed = false;
+        return;
+    }
+    if resp.hovered() {
+        ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+    if !resp.clicked() || pic.width() <= 0.0 || pic.height() <= 0.0 {
+        return;
+    }
+    let Some(pos) = resp.interact_pointer_pos() else { return };
+    app.ui.cutout_armed = false;
+    let (x, y) = (((pos.x - pic.min.x) / pic.width()).clamp(0.0, 1.0), ((pos.y - pic.min.y) / pic.height()).clamp(0.0, 1.0));
+    // the selected clip that is on the picture at this time, the top one first
+    let clip = app.session.active_sequence().and_then(|q| {
+        q.video_tracks
+            .iter()
+            .rev()
+            .flat_map(|t| t.items.iter())
+            .find(|i| app.session.state.selection.contains(&i.id) && i.start <= time && time < i.end())
+            .map(|i| i.id)
+    });
+    let Some(clip) = clip else {
+        app.ui.status = tl!("Magnetic Mask: the selected clip is not under the playhead").to_string();
+        return;
+    };
+    match app.session.execute("easy.cutout", json!({"clip": clip.0, "x": x, "y": y, "in": "sequence", "time": time.0})) {
+        Ok(_) => app.ui.status = tl!("Magnetic Mask added; it follows the subject as it is tracked").to_string(),
+        Err(e) => app.ui.status = e.to_string(),
+    }
+}
 
 /// Eyedropper: while a colour parameter's eyedropper is armed (Effect Controls), the Program picture
 /// takes a crosshair and a click fills that parameter with the colour under the pointer. The colour is
