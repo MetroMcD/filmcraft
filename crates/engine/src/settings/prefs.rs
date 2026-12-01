@@ -369,6 +369,19 @@ pub struct TimelinePrefs {
     /// Sequence ▸ Selection Follows Playhead: moving the playhead selects the clips under it on
     /// targeted tracks (#3089: persisted, so it survives a restart like the sibling toggles).
     pub selection_follows_playhead: bool,
+    /// Easy Mode (FilmCraft Easy): a gapless Main Track, Attached Clips that follow their Anchor
+    /// Clip, and simple defaults. Off is Classic Mode, the upstream behaviour.
+    pub easy_mode: bool,
+    /// Distance in screen pixels within which a dragged edge snaps to a target.
+    pub snap_threshold: u32,
+    /// Skimming: the Program monitor shows the frame under the mouse while it moves over the
+    /// Timeline (Easy Mode only).
+    pub skimming: bool,
+    /// Easy Mode: a cross dissolve is added at every cut that an edit makes between two clips of
+    /// the Main Track.
+    pub easy_auto_transitions: bool,
+    /// Easy Mode: a still image edited into the Timeline gets a slow zoom.
+    pub easy_ken_burns: bool,
 }
 
 impl Default for TimelinePrefs {
@@ -397,6 +410,11 @@ impl Default for TimelinePrefs {
             add_tracks_automatically: true,
             drop_import_to_timeline: true,
             selection_follows_playhead: false,
+            easy_mode: true,
+            snap_threshold: 9,
+            skimming: true,
+            easy_auto_transitions: false,
+            easy_ken_burns: true,
         }
     }
 }

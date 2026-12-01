@@ -577,6 +577,16 @@ pub(super) static CATEGORIES: &[Category] = &[
             b("timeline.addTracksAutomatically", "Add tracks automatically when editing source clips onto the Timeline", false),
             b("timeline.dropImportToTimeline", "Place files dropped onto the Timeline directly on the Timeline", true),
             b("timeline.selectionFollowsPlayhead", "Selection Follows Playhead", true),
+            Row::Group(
+                "Easy Mode",
+                &[
+                    b("timeline.easyMode", "Easy Mode: gapless Main Track, Attached Clips follow their Anchor Clip", true),
+                    b("timeline.skimming", "Skimming: show the frame under the mouse while it moves over the Timeline", true),
+                    b("timeline.easyAutoTransitions", "Add a cross dissolve at every new cut on the Main Track", true),
+                    b("timeline.easyKenBurns", "Add a slow zoom to still images placed on the Timeline", true),
+                ],
+            ),
+            f("timeline.snapThreshold", "Snap distance", int(2.0, 40.0, "pixels"), true),
         ],
     },
     Category {

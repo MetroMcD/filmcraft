@@ -18,6 +18,7 @@ pub mod color;
 pub mod commands;
 pub mod demo;
 pub mod doc_path;
+pub mod easy;
 pub mod essential_sound;
 pub mod export_tools;
 pub mod graphic_templates;
@@ -481,6 +482,19 @@ pub struct EditorState {
     /// Markers ▸ Copy Paste Includes Sequence Markers.
     #[serde(default)]
     pub copy_paste_sequence_markers: bool,
+    /// Easy Mode (FilmCraft Easy): after every edit of a sequence the Main Track is gapless and the
+    /// clips that follow its clips have moved with them ([`filmcraft_edit::easy`]). Mirrors the
+    /// persisted `timeline.easyMode` preference.
+    #[serde(default)]
+    pub easy_mode: bool,
+    /// The running command asked not to close gaps or move followers (`"magnet": false`, the
+    /// modifier key of a drag). Set by [`Session::execute`] for the outermost command only.
+    #[serde(skip)]
+    pub easy_suppressed: bool,
+    /// What Easy Mode did after the last edit of a sequence (gaps closed, clips that followed):
+    /// the Timeline shows it for a moment, and agents read it from `state.inspect`.
+    #[serde(skip)]
+    pub easy_report: filmcraft_edit::easy::Report,
     /// Marker colours hidden in the Markers panel (Show All Marker Colors clears this).
     #[serde(default)]
     pub hidden_marker_colors: Vec<filmcraft_project::Label>,
@@ -736,6 +750,7 @@ impl Session {
         self.prefs = autosave::Preferences::load(&prefs_path);
         // a restart restores the persisted Selection Follows Playhead toggle (#3089)
         self.state.selection_follows_playhead = self.prefs.timeline.selection_follows_playhead;
+        self.state.easy_mode = self.prefs.timeline.easy_mode;
         self.prefs.apply_hardware_decoding();
         self.media.set_use_proxies(self.prefs.media.enable_proxies);
         self.shortcuts.set_dir(&cfg.data_dir);
@@ -807,7 +822,11 @@ impl Session {
     /// Replace preferences (persisting them and updating the worker).
     pub fn set_prefs(&mut self, p: autosave::Preferences) -> std::io::Result<()> {
         let cache_changed = self.prefs.media_cache != p.media_cache;
+        let easy_changed = self.prefs.timeline.easy_mode != p.timeline.easy_mode;
         self.prefs = p;
+        if easy_changed {
+            self.state.easy_mode = self.prefs.timeline.easy_mode;
+        }
         // the session mirrors the persisted Selection Follows Playhead toggle (#3089)
         self.state.selection_follows_playhead = self.prefs.timeline.selection_follows_playhead;
         self.prefs.apply_hardware_decoding();
@@ -880,6 +899,7 @@ impl Session {
         let outermost = self.exec_depth == 0;
         if outermost {
             self.command_origin = Some(id.to_string());
+            self.state.easy_suppressed = params.get("magnet").and_then(Value::as_bool) == Some(false);
         }
         self.exec_depth += 1;
         // Last-resort guard: a panic in a command (a bug that escaped the never-crash rules)
@@ -890,6 +910,7 @@ impl Session {
         self.exec_depth -= 1;
         if outermost {
             self.command_origin = None;
+            self.state.easy_suppressed = false;
         }
         if self.exec_depth == 0 {
             source_monitor::track_history(self);
@@ -1180,8 +1201,14 @@ impl Session {
             let mut next = p.next_id;
             let r = {
                 let seq = p.sequence_mut(seq_id).ok_or(EngineError::NoSequence)?;
+                // Easy Mode: keep what the sequence looked like to decide who follows whom
+                let before = (st.easy_mode && !st.easy_suppressed).then(|| seq.clone());
                 let mut ctx = EditCtx { next_id: &mut next, media_duration: &durations, media_start: &starts, min_duration: min };
-                f(seq, &mut ctx, st)?
+                let r = f(seq, &mut ctx, st)?;
+                if let Some(before) = before {
+                    st.easy_report = filmcraft_edit::easy::normalize(&before, seq);
+                }
+                r
             };
             p.next_id = next;
             if let Some(s) = p.sequence(seq_id) {
