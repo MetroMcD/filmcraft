@@ -2,7 +2,7 @@
 //! Timeline's pill and Easy ▸ Easy Mode) also changes the layout, Cmd+B splits only in Easy Mode,
 //! the Easy menu lists the tools, and the Program monitor follows the mouse over the Timeline.
 
-use crate::support::{Drive, Launch, builder, demo_session, driver};
+use crate::support::{Drive, Launch, builder, demo_session, driver, save_snapshot, with_snapshots};
 use filmcraft_ui_egui::dock::PanelKind;
 use serde_json::{Value, json};
 
@@ -10,7 +10,8 @@ driver!(Driver);
 
 impl Driver {
     fn launch() -> Self {
-        Self::open(demo_session(), builder())
+        // set `FILMCRAFT_UI_SNAPSHOT_DIR=<dir>` to also render offscreen and write `easy-*.png`
+        Self::open(demo_session(), with_snapshots(builder()))
     }
 
     fn workspace(&mut self) -> String {
@@ -32,10 +33,12 @@ fn the_pill_switches_the_mode_and_the_layout_together() {
     assert!(!d.easy());
     assert_eq!(d.workspace(), "Editing");
     d.wait_for("timeline.toggle.easy");
+    save_snapshot(&mut d, 3, "easy-0-classic.png");
     d.click("timeline.toggle.easy");
     d.frames(2);
     assert!(d.easy(), "the pill turns Easy Mode on");
     assert_eq!(d.workspace(), "Easy", "and opens the Easy layout");
+    save_snapshot(&mut d, 3, "easy-1-easy-mode.png");
     d.click("timeline.toggle.easy");
     d.frames(2);
     assert!(!d.easy());
