@@ -21,7 +21,7 @@ pub fn ruler_steps(frame_px: f64, base: i64) -> (i64, i64) {
     (minor, label_step)
 }
 
-/// The Easy Mode switch: a labelled pill after the toolbar toggles, filled while Easy Mode is on,
+/// The Easy Mode switch: a labelled pill at the right of the timecode row, filled while Easy Mode is on,
 /// so the active mode is always visible in the bar. It switches the editing behaviour and the
 /// layout together: Easy Mode on opens the Easy workspace, off returns to the one before.
 fn easy_mode_pill(app: &mut FilmcraftApp, ui: &mut egui::Ui, at: egui::Pos2, t: &Tokens) {
@@ -29,19 +29,19 @@ fn easy_mode_pill(app: &mut FilmcraftApp, ui: &mut egui::Ui, at: egui::Pos2, t: 
     let label = tl!("Easy");
     let tip =
         if on { tl!("Easy Mode is on: gapless Main Track, attached clips follow. Click for Classic Mode.") } else { tl!("Classic Mode. Click for Easy Mode.") };
-    let r = Rect::from_min_size(at, vec2(52.0, 28.0));
+    let r = Rect::from_min_size(at, vec2(54.0, 20.0));
     let resp = ui.interact(r, egui::Id::unique("tl-easy-mode"), Sense::click()).on_hover_text(tip);
     app.auto.add("timeline.toggle.easy", r, tip);
     let p = ui.painter();
     if on {
-        p.rect_filled(r, 14.0, t.accent);
+        p.rect_filled(r, 10.0, t.accent);
     } else {
-        p.rect_stroke(r, 14.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Inside);
+        p.rect_stroke(r, 10.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Inside);
         if resp.hovered() {
-            p.rect_filled(r, 14.0, t.hover);
+            p.rect_filled(r, 10.0, t.hover);
         }
     }
-    p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::ui(12.0), if on { t.text } else { t.text_dim });
+    p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::ui(11.0), if on { t.text } else { t.text_dim });
     if resp.clicked() {
         toggle_easy_mode(app, !on);
     }
@@ -74,7 +74,8 @@ pub(super) fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, se
     p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, ruler.max.y)), 0.0, t.panel_bg);
     // current timecode: Premiere's big blue timecode
     let tc = format_time(app.session.playhead(), rate, seq.settings.drop_frame, seq.settings.display, seq.settings.sample_rate as i64);
-    let tc_rect = Rect::from_min_size(pos2(rect.min.x + 14.0, rect.min.y + 4.0), vec2(hw - 20.0, 20.0));
+    // the right 58 pt of the row belong to the Easy Mode pill
+    let tc_rect = Rect::from_min_size(pos2(rect.min.x + 14.0, rect.min.y + 4.0), vec2(hw - 20.0 - 58.0, 20.0));
     let tc_id = egui::Id::unique(("timeline-tc", seq_id));
     match crate::widgets::timecode_field(
         ui,
@@ -133,7 +134,7 @@ pub(super) fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, se
         }
         x += 30.0;
     }
-    easy_mode_pill(app, ui, pos2(x + 6.0, y), t);
+    easy_mode_pill(app, ui, pos2(rect.min.x + hw - 60.0, rect.min.y + 4.0), t);
     // ----- ruler: markers row · labels · ticks · 2 pt render bar
     let clip = p.with_clip_rect(ruler);
     let label_y = ruler.min.y + 24.0;

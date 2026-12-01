@@ -183,3 +183,23 @@ fn main_track_gaps_lists_the_holes() {
     let gaps: Vec<(i64, i64)> = main_track_gaps(&s).into_iter().map(|(a, b)| (R.frame_at(a), R.frame_at(b))).collect();
     assert_eq!(gaps, vec![(0, 5), (15, 20)]);
 }
+
+#[test]
+fn a_very_long_timeline_is_normalised_in_one_pass() {
+    // 20 000 clips with a gap before every one, 20 000 overlays over them: one edit closes all
+    // gaps and moves every follower (with a quadratic algorithm this takes minutes)
+    let mut before = seq();
+    let n: i64 = 20_000;
+    before.video_tracks[0].items = (0..n).map(|k| clip(1 + k as u64, k * 12 + 2, 10)).collect();
+    before.video_tracks[1].items = (0..n).map(|k| clip(100_000 + k as u64, k * 12 + 3, 2)).collect();
+    let mut after = before.clone();
+    let t0 = std::time::Instant::now();
+    let r = normalize(&before, &mut after);
+    let took = t0.elapsed();
+    assert_eq!(r.closed_gaps as i64, n);
+    assert_eq!(r.followed as i64, n);
+    assert_eq!(R.frame_at(after.video_tracks[0].items[(n - 1) as usize].start), (n - 1) * 10);
+    assert_eq!(R.frame_at(after.video_tracks[1].items[(n - 1) as usize].start), (n - 1) * 10 + 1);
+    assert!(after.check().is_ok());
+    eprintln!("normalised {n} clips and {n} followers in {took:?}");
+}

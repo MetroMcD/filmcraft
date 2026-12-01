@@ -18,6 +18,7 @@ mod delete_caption_tracks_ui;
 mod deselect_ui;
 mod dialog_buttons_ui;
 mod drop_preview_ui;
+mod easy_mode_ui;
 mod edit_point_menu_ui;
 mod engine_toast_ui;
 mod escape_drag_ui;

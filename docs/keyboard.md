@@ -79,3 +79,8 @@ This is because egui reports numpad digits as the main-row digit keys (it does n
 - `0` is bound to **Multi-Camera Record On/Off Toggle** in the Premiere-compatible preset; rebind it if you rely on numpad `0` for something else (Edit ▸ Keyboard Shortcuts…).
 
 See [#2645](https://github.com/storytold/filmcraft/issues/2645) for upstream egui tracking.
+
+## FilmCraft Easy
+
+Easy Mode (see `FEATURES.md`) binds a few more keys while it is on, and only where the chord is
+free; Cmd+B becomes Split at Playhead. The list is [easy/keys.md](easy/keys.md).

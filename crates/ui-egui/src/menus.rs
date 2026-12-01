@@ -1336,7 +1336,8 @@ fn easy_mode_bindings(app: &FilmcraftApp, v: &mut Vec<KeyBinding>) {
     if !app.session.state.easy_mode {
         return;
     }
-    let cmd_b = egui::Modifiers { command: true, ..Default::default() };
+    // built the way every other chord is, so it carries the platform's own modifier flags
+    let Some((cmd_b, _)) = parse_shortcut("Cmd+B") else { return };
     let is_cmd_b = |m: &egui::Modifiers, k: &egui::Key| *k == egui::Key::B && *m == cmd_b;
     v.retain(|(m, k, id, _)| !(is_cmd_b(m, k) && id == "file.newBin"));
     if !v.iter().any(|(m, k, ..)| is_cmd_b(m, k)) {

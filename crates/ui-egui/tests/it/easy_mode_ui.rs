@@ -1,0 +1,143 @@
+//! Easy Mode through the interface, driven headless through the control channel: the switch (the
+//! Timeline's pill and Easy ▸ Easy Mode) also changes the layout, Cmd+B splits only in Easy Mode,
+//! the Easy menu lists the tools, and the Program monitor follows the mouse over the Timeline.
+
+use crate::support::{Drive, Launch, builder, demo_session, driver};
+use filmcraft_ui_egui::dock::PanelKind;
+use serde_json::{Value, json};
+
+driver!(Driver);
+
+impl Driver {
+    fn launch() -> Self {
+        Self::open(demo_session(), builder())
+    }
+
+    fn workspace(&mut self) -> String {
+        self.app().ui.workspace.clone()
+    }
+
+    fn easy(&mut self) -> bool {
+        self.app().session.state.easy_mode
+    }
+
+    fn menu(&mut self, id: &str, params: Value) -> Value {
+        self.ok("ui.menu.invoke", json!({"id": id, "params": params}))
+    }
+}
+
+#[test]
+fn the_pill_switches_the_mode_and_the_layout_together() {
+    let mut d = Driver::launch();
+    assert!(!d.easy());
+    assert_eq!(d.workspace(), "Editing");
+    d.wait_for("timeline.toggle.easy");
+    d.click("timeline.toggle.easy");
+    d.frames(2);
+    assert!(d.easy(), "the pill turns Easy Mode on");
+    assert_eq!(d.workspace(), "Easy", "and opens the Easy layout");
+    d.click("timeline.toggle.easy");
+    d.frames(2);
+    assert!(!d.easy());
+    assert_eq!(d.workspace(), "Editing", "off returns to the layout that was in use");
+}
+
+#[test]
+fn the_menu_item_does_the_same_and_returns_to_the_previous_workspace() {
+    let mut d = Driver::launch();
+    d.ok("ui.set", json!({"workspace": "Assembly"}));
+    assert_eq!(d.menu("sequence.easyMode", json!({"on": true}))["easyMode"], true);
+    assert_eq!(d.workspace(), "Easy");
+    assert!(d.app().ui.dock.contains(&PanelKind::Timeline) && d.app().ui.dock.contains(&PanelKind::Program));
+    d.menu("sequence.easyMode", json!({}));
+    assert!(!d.easy(), "without `on` it toggles");
+    assert_eq!(d.workspace(), "Assembly", "back to where it was before, not to Editing");
+}
+
+fn ran(d: &mut Driver, id: &str) -> bool {
+    d.app().session.journal.iter().any(|(j, _)| j == id)
+}
+
+#[test]
+fn cmd_b_is_new_bin_in_classic_mode() {
+    let mut d = Driver::launch();
+    d.frames(2);
+    d.ok("ui.key", json!({"key": "B", "command": true}));
+    d.frames(3);
+    assert!(ran(&mut d, "file.newBin"), "Classic Mode: the chord is New Bin, as upstream");
+    assert!(!ran(&mut d, "easy.split"));
+}
+
+#[test]
+fn cmd_b_splits_at_the_playhead_in_easy_mode() {
+    let mut d = Driver::launch();
+    d.frames(2);
+    d.menu("sequence.easyMode", json!({"on": true}));
+    d.frames(6);
+    d.ok("ui.key", json!({"key": "B", "command": true}));
+    d.frames(3);
+    assert!(ran(&mut d, "easy.split"), "Easy Mode: the chord splits at the playhead");
+    assert!(!ran(&mut d, "file.newBin"), "and no longer makes a bin");
+}
+
+#[test]
+fn the_easy_menu_lists_the_tools_and_the_menu_bar_has_it() {
+    let mut d = Driver::launch();
+    let items = d.ok("ui.menu.list", json!({}));
+    let easy: Vec<String> =
+        items.as_array().unwrap().iter().filter(|i| i["path"] == json!(["Easy"])).map(|i| i["id"].as_str().unwrap_or_default().to_string()).collect();
+    for id in [
+        "sequence.easyMode",
+        "easy.closeGaps",
+        "easy.split",
+        "easy.kenBurns",
+        "easy.autoEnhance",
+        "easy.removeSilence",
+        "easy.cutout",
+        "easy.duckMusic",
+        "easy.matchLoudness",
+        "easy.addChapter",
+        "easy.lowerThird",
+        "easy.reframe",
+        "easy.dissolve",
+    ] {
+        assert!(easy.iter().any(|e| e == id), "{id} is in the Easy menu: {easy:?}");
+    }
+}
+
+#[test]
+fn magnetic_mask_from_the_menu_needs_a_selected_clip_and_then_waits_for_a_click() {
+    let mut d = Driver::launch();
+    d.exec("edit.deselectAll", json!({}));
+    let v = d.call("ui.menu.invoke", json!({"id": "easy.cutout", "params": {}}));
+    assert_eq!(v["ok"], json!(false), "no clip selected: {v}");
+    assert!(!d.app().ui.cutout_armed);
+    let clip = d.app().session.active_sequence().and_then(|q| q.video_tracks.first().and_then(|t| t.items.first().map(|i| i.id))).expect("the demo has a clip");
+    d.exec("timeline.select", json!({"clips": [clip.0]}));
+    d.menu("easy.cutout", json!({}));
+    assert!(d.app().ui.cutout_armed, "armed: the next click on the Program picture outlines the subject");
+    d.ok("ui.key", json!({"key": "Escape"}));
+    d.frames(2);
+    assert!(!d.app().ui.cutout_armed, "Esc disarms it");
+}
+
+#[test]
+fn skimming_follows_the_mouse_over_the_timeline_in_easy_mode_only() {
+    let mut d = Driver::launch();
+    d.menu("sequence.easyMode", json!({"on": true}));
+    d.frames(3);
+    let tl = d.expect_rect("timeline.toggle.snap");
+    // a point inside the track area: to the right of the toolbar, well below the ruler
+    let (x, y) = ((tl[0] + 600.0) as f32, (tl[1] + 120.0) as f32);
+    d.ok("ui.move", json!({"x": x, "y": y}));
+    d.frames(3);
+    assert!(d.app().tl.skim.is_some(), "Easy Mode: the monitor shows the frame under the mouse");
+    d.ok("ui.move", json!({"x": 5.0, "y": 5.0}));
+    d.frames(3);
+    assert!(d.app().tl.skim.is_none(), "off the Timeline the monitor shows the playhead again");
+    d.menu("sequence.easyMode", json!({"on": false}));
+    d.frames(3);
+    d.ok("ui.move", json!({"x": x, "y": y}));
+    d.frames(3);
+    assert!(d.app().tl.skim.is_none(), "Classic Mode: no skimming");
+}

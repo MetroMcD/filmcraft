@@ -1241,11 +1241,11 @@ impl Session {
             let r = {
                 let seq = p.sequence_mut(seq_id).ok_or(EngineError::NoSequence)?;
                 // Easy Mode: keep what the sequence looked like to decide who follows whom
-                let before = (st.easy_mode && !st.easy_suppressed).then(|| seq.clone());
+                let before = (st.easy_mode && !st.easy_suppressed).then(|| filmcraft_edit::easy::Positions::of(seq));
                 let mut ctx = EditCtx { next_id: &mut next, media_duration: &durations, media_start: &starts, min_duration: min };
                 let r = f(seq, &mut ctx, st)?;
                 if let Some(before) = before {
-                    st.easy_report = filmcraft_edit::easy::normalize(&before, seq);
+                    st.easy_report = filmcraft_edit::easy::normalize_from(&before, seq);
                 }
                 r
             };

@@ -356,6 +356,32 @@ mod tools {
     }
 
     #[test]
+    fn hostile_arguments_are_refused_and_change_nothing() {
+        let (mut s, v, a) = session(picture(64, 36, [100, 100, 100], [200, 50, 50], (16, 9, 48, 27)), speech_with_a_pause());
+        let before = s.project.clone();
+        let steps = s.history.undo.len();
+        let bad = [
+            ("easy.cutout", json!({"clip": v.0, "x": 5.0, "y": 0.5})),
+            ("easy.cutout", json!({"clip": v.0, "x": -1.0, "y": 0.5})),
+            ("easy.cutout", json!({"clip": v.0, "x": "left", "y": 0.5})),
+            ("easy.cutout", json!({"clip": 999_999, "x": 0.5, "y": 0.5})),
+            ("easy.removeSilence", json!({"clips": [v.0], "thresholdDb": 12.0})),
+            ("easy.removeSilence", json!({"clips": [v.0], "minSeconds": 0.0})),
+            ("easy.removeSilence", json!({"clips": [v.0], "keepSeconds": -3.0})),
+            ("easy.removeSilence", json!({"clips": [999_999]})),
+            ("easy.kenBurns", json!({"clips": [v.0], "zoom": 99.0})),
+            ("easy.kenBurns", json!({"clips": [999_999]})),
+            ("easy.autoEnhance", json!({"clips": [a.0]})),
+            ("easy.autoEnhance", json!({"clips": [999_999]})),
+        ];
+        for (id, params) in bad {
+            assert!(s.execute(id, params.clone()).is_err(), "{id} {params}");
+        }
+        assert_eq!(*s.project, *before, "a refused command changes nothing");
+        assert_eq!(s.history.undo.len(), steps, "and leaves no undo step");
+    }
+
+    #[test]
     fn a_click_where_nothing_stands_out_changes_nothing() {
         let (mut s, v, _) = session(picture(64, 36, [100, 100, 100], [100, 100, 100], (0, 0, 0, 0)), vec![]);
         let before = s.project.clone();
