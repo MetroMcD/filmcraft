@@ -164,3 +164,23 @@ fn a_cut_while_skimming_is_made_where_the_mouse_is_not_at_the_playhead() {
     let at: Vec<_> = d.app().session.active_sequence().unwrap().video_tracks[0].items.iter().map(|i| i.start).collect();
     assert!(at.contains(&skim), "the cut is at the frame the monitor showed: {at:?} vs {skim:?}");
 }
+
+#[test]
+fn the_menus_carry_the_easy_keys_so_the_native_menu_bar_does_not_take_cmd_b() {
+    let mut d = Driver::launch();
+    let shortcut = |d: &mut Driver, id: &str| -> Option<String> {
+        let items = d.ok("ui.menu.list", json!({}));
+        let item = items.as_array().unwrap().iter().find(|i| i["id"] == id).cloned()?;
+        item["shortcut"].as_str().map(str::to_string)
+    };
+    assert_eq!(shortcut(&mut d, "file.newBin").as_deref(), Some("Cmd+B"), "Classic Mode: New Bin has Cmd+B");
+    assert_eq!(shortcut(&mut d, "easy.split"), None);
+    d.menu("sequence.easyMode", json!({"on": true}));
+    d.frames(3);
+    assert_eq!(shortcut(&mut d, "file.newBin"), None, "Easy Mode: New Bin gives up Cmd+B in the menu too");
+    assert_eq!(shortcut(&mut d, "easy.split").as_deref(), Some("Cmd+B"));
+    assert!(shortcut(&mut d, "easy.autoEnhance").is_some(), "the other Easy keys show in the Easy menu");
+    d.menu("sequence.easyMode", json!({"on": false}));
+    d.frames(3);
+    assert_eq!(shortcut(&mut d, "file.newBin").as_deref(), Some("Cmd+B"), "and Classic Mode gets it back");
+}

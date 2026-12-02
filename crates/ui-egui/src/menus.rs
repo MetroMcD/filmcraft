@@ -1153,9 +1153,32 @@ pub fn menu_items(app: &FilmcraftApp) -> Vec<MenuItem> {
             it.enabled &= crate::panels::monitor_view::enabled(app, &it.id);
         }
     }
+    easy_menu_shortcuts(app, &mut v);
     crate::panels::workspaces::menu(app, &mut v);
     open_recent(&mut v, &app.session, |n| app.ui.language.tr(n).to_string());
     v
+}
+
+/// Easy Mode's keys as the menus show them. On macOS the native menu bar takes a chord before the
+/// app sees it, so Cmd+B would still make a bin if only the in-app chord table ([`easy_mode_bindings`])
+/// gave way: the menu items carry the accelerators. Same rules as there: only the stock New Bin
+/// gives up Cmd+B, and an Easy key is shown only where the chord is free.
+fn easy_menu_shortcuts(app: &FilmcraftApp, items: &mut [MenuItem]) {
+    if !app.session.state.easy_mode {
+        return;
+    }
+    for it in items.iter_mut().filter(|it| it.id == "file.newBin" && it.shortcut.as_deref() == Some("Cmd+B")) {
+        it.shortcut = None;
+    }
+    let taken = |items: &[MenuItem], chord: &str| items.iter().any(|it| it.shortcut.as_deref() == Some(chord));
+    for (chord, id) in std::iter::once(("Cmd+B", "easy.split")).chain(EASY_KEYS) {
+        if taken(items, chord) {
+            continue;
+        }
+        if let Some(it) = items.iter_mut().find(|it| it.id == id && it.shortcut.is_none()) {
+            it.shortcut = Some(chord.to_string());
+        }
+    }
 }
 
 /// Checkmark state of the engine's on/off menu commands (`{"on":bool?}`, toggled when invoked from a
