@@ -442,6 +442,15 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
     if let Some(r) = crate::panels::workspaces::route(app, id, &params) {
         return r;
     }
+    // Skimming: the picture shown is the one under the mouse, so a cut made while skimming is made
+    // there and not at the playhead, which is somewhere else on screen
+    if app.session.state.easy_mode
+        && matches!(id, "easy.split" | "sequence.addEdit" | "sequence.addEditAllTracks")
+        && params.get("time").is_none()
+        && let Some(at) = app.tl.skim
+    {
+        params["time"] = json!(at.0);
+    }
     // Easy Mode: the switch also changes the layout; Magnetic Mask is armed here and takes the
     // next click in the Program monitor (`easy.cutout` with `x` and `y` is the engine command)
     match id {

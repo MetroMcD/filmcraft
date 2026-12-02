@@ -144,3 +144,23 @@ fn skimming_follows_the_mouse_over_the_timeline_in_easy_mode_only() {
     d.frames(3);
     assert!(d.app().tl.skim.is_none(), "Classic Mode: no skimming");
 }
+
+#[test]
+fn a_cut_while_skimming_is_made_where_the_mouse_is_not_at_the_playhead() {
+    let mut d = Driver::launch();
+    d.menu("sequence.easyMode", json!({"on": true}));
+    d.frames(6);
+    let clips = |d: &mut Driver| d.app().session.active_sequence().map(|q| q.video_tracks[0].items.len()).unwrap_or(0);
+    let before = clips(&mut d);
+    let snap = d.expect_rect("timeline.toggle.snap");
+    d.ok("ui.move", json!({"x": (snap[0] + 700.0) as f32, "y": (snap[1] + 120.0) as f32}));
+    d.frames(3);
+    let skim = d.app().tl.skim.expect("skimming over the Timeline");
+    let playhead = d.app().session.playhead();
+    assert_ne!(skim, playhead, "the mouse is not at the playhead");
+    d.ok("ui.key", json!({"key": "B", "command": true}));
+    d.frames(3);
+    assert_eq!(clips(&mut d), before + 1, "the clip under the mouse was cut");
+    let at: Vec<_> = d.app().session.active_sequence().unwrap().video_tracks[0].items.iter().map(|i| i.start).collect();
+    assert!(at.contains(&skim), "the cut is at the frame the monitor showed: {at:?} vs {skim:?}");
+}
